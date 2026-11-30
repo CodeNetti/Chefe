@@ -24,7 +24,7 @@ test('carrega planilha exemplo', async () => {
   await criar(arq);
   ({ produtos } = await lerPlanilha(arq));
   assert.strictEqual(produtos.size, 5);
-  assert.deepStrictEqual(produtos.get('2121'), { codigo: '2121', nome: 'Alface', preco: 4000, apartirDe: null, ate: null, apelidos: ['alface crespa'] });
+  assert.deepStrictEqual(produtos.get('2121'), { codigo: '2121', nome: 'Alface', preco: 4000, apartirDe: null, deExclusivo: false, ate: null, apelidos: ['alface crespa'] });
   assert.strictEqual(produtos.get('3030').preco, 525);
   assert.strictEqual(produtos.get('4020').apartirDe, 50);
 });
@@ -137,4 +137,25 @@ test('mensagens do grupo nunca são lidas como pedido', () => {
   assert.strictEqual(parsePedido(M.mensagemErroGrupo(r)), null);
   assert.strictEqual(parsePedido(M.mensagemControleGrupo(r, 'x')), null);
   assert.strictEqual(parsePedido(M.mensagemFalhaEnvioGrupo(r, 'x')), null);
+});
+
+test('3.0.2: chave Pix não vai mais ao cliente (inclusive com modelo antigo)', () => {
+  const r = conferir(parsePedido('Cliente: Ana\n2x - Alface - COD:2121 - R$80,00'), produtos, config);
+  const antigo = { ...config, chavePix: 'minha-chave', mensagemCliente: 'Olá, {cliente}!\n\n{itens}\n\n*Total: {total}*\n\nPara pagamento, use a chave Pix abaixo:\n{pix}' };
+  const msg = M.mensagemCliente(r, antigo);
+  assert.doesNotMatch(msg, /pix|minha-chave/i);
+  assert.match(msg, /\*Total: R\$ 80,00\*$/);
+});
+
+test('3.0.2: "Enviado para" não mostra o ID interno do WhatsApp (@lid) como telefone', () => {
+  const { descreverContato } = require('../src/contatos');
+  assert.strictEqual(descreverContato({ nome: 'VB', id: '141278687850529@lid', numero: '141278687850529', telefone: null }), 'VB');
+  assert.strictEqual(
+    descreverContato({ nome: 'De Di Novo', id: '5511987930016@c.us', numero: '5511987930016', telefone: '5511987930016' }),
+    'De Di Novo (+55 11 98793-0016)'
+  );
+  // número digitado no grupo: mostra o telefone digitado, mesmo que o WhatsApp devolva um @lid
+  assert.strictEqual(descreverContato({ nome: '+55 11 98793-0016', id: '141278687850529@lid', numero: '141278687850529', telefone: '5511987930016' }), '+55 11 98793-0016');
+  const escolha = M.mensagemEscolhaGrupo({ cliente: 'VB' }, 'Há 2', [{ nome: 'VB', id: '1@lid', numero: '141278687850529', telefone: null }], descreverContato);
+  assert.doesNotMatch(escolha, /141278687850529/);
 });

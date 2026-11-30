@@ -46,16 +46,17 @@ function identificarColunas(row) {
 }
 
 /**
- * Lê a célula "A partir de" como faixa { apartirDe, ate } (ate = { valor, inclusivo } | null).
- *   50 | "50" | "50g" | "50+" | "a partir de 50" -> a partir de 50, sem limite
+ * Lê a célula "A partir de" como faixa { apartirDe, deExclusivo, ate } (ate = { valor, inclusivo } | null).
+ *   50 | "50" | "50g" | "50+" | "a partir de 50" -> a partir de 50 (inclui o 50), sem limite
  *   "<50 g" | "até 49" | "menos de 50"            -> de 0 até 50 (exclusivo) / 49 (inclusivo)
  *   "≥50 e <100 g" | "50 a 99" | "de 50 até 99"   -> de 50 até 100 (exclusivo) / 99 (inclusivo)
+ *   "<=5g" | ">5g <=10g" | ">10 <= 50g"            -> "<=" inclui o número; ">" NÃO inclui (5g fica na 1ª)
  *   "" -> sem faixa. Texto sem número -> null (aviso na leitura).
  */
 function lerFaixa(v) {
-  const vazia = { apartirDe: null, ate: null };
+  const vazia = { apartirDe: null, deExclusivo: false, ate: null };
   if (v === null || v === undefined || String(v).trim() === '') return vazia;
-  if (typeof v === 'number') return { apartirDe: v, ate: null };
+  if (typeof v === 'number') return { ...vazia, apartirDe: v };
   const s = normalizar(v).replace(/(\d),(\d)/g, '$1.$2');
   const faixa = { ...vazia };
   let anterior = 0;
@@ -63,12 +64,16 @@ function lerFaixa(v) {
   for (const m of s.matchAll(/\d+(?:\.\d+)?/g)) {
     const n = Number(m[0]);
     const op = s.slice(anterior, m.index);
+    const sinal = op.replace(/\s+/g, ''); // "< =" -> "<="
     anterior = m.index + m[0].length;
     achou = true;
-    if (/[<≤]|\bate\b|menos|abaixo|max/.test(op)) {
-      faixa.ate = { valor: n, inclusivo: /≤|<=|=<|\bate\b|max/.test(op) }; // limite de cima
-    } else if (/[>≥]|acima|mais|partir|min/.test(op) || faixa.apartirDe === null) {
-      faixa.apartirDe = n; // limite de baixo (ou o 1º número sem sinal)
+    if (/[<≤]|\bate\b|menos|menor|abaixo|max/.test(op)) {
+      // limite de cima: "<=", "≤", "até", "menor ou igual" incluem o número
+      faixa.ate = { valor: n, inclusivo: /≤|<=|=</.test(sinal) || /\bate\b|max|igual/.test(op) };
+    } else if (/[>≥]|acima|mais|maior|partir|min/.test(op) || faixa.apartirDe === null) {
+      // limite de baixo: ">" e "acima de/mais de/maior que" NÃO incluem; ">=", "≥", "a partir de" incluem
+      faixa.apartirDe = n;
+      faixa.deExclusivo = (/>/.test(sinal) && !/>=|=>/.test(sinal)) || (/acima|mais|maior/.test(op) && !/igual/.test(op));
     } else if (!faixa.ate) {
       faixa.ate = { valor: n, inclusivo: true }; // 2º número sem sinal: "50 a 99", "50-99"
     }
@@ -114,10 +119,10 @@ async function lerPlanilha(caminho) {
       continue;
     }
     if (produtos.has(codigo)) avisos.push(`Linha ${r}: COD ${codigo} duplicado (vale a última linha)`);
-    let faixa = colunas.apartirDe ? lerFaixa(valorCelula(row.getCell(colunas.apartirDe))) : { apartirDe: null, ate: null };
+    let faixa = colunas.apartirDe ? lerFaixa(valorCelula(row.getCell(colunas.apartirDe))) : lerFaixa(null);
     if (!faixa) {
       avisos.push(`Linha ${r}: "A partir de" sem número para COD ${codigo} (faixa ignorada)`);
-      faixa = { apartirDe: null, ate: null };
+      faixa = lerFaixa(null);
     }
     const apelidos = colunas.apelidos
       ? String(valorCelula(row.getCell(colunas.apelidos)) ?? '')
@@ -125,7 +130,7 @@ async function lerPlanilha(caminho) {
           .map((a) => a.trim())
           .filter(Boolean)
       : [];
-    produtos.set(codigo, { codigo, nome: nome || `COD ${codigo}`, preco, apartirDe: faixa.apartirDe, ate: faixa.ate, apelidos });
+    produtos.set(codigo, { codigo, nome: nome || `COD ${codigo}`, preco, apartirDe: faixa.apartirDe, deExclusivo: faixa.deExclusivo, ate: faixa.ate, apelidos });
   }
   return { produtos, avisos };
 }
@@ -144,8 +149,12 @@ function faixasDe(produtos, nome) {
 function faixaPara(produtos, produto, quantidade) {
   const irmaos = faixasDe(produtos, produto.nome);
   if (!irmaos.some((p) => (p.apartirDe ?? null) !== null || p.ate)) return produto;
-  const cabe = (p) =>
-    (p.apartirDe ?? 0) <= quantidade && (!p.ate || (p.ate.inclusivo ? quantidade <= p.ate.valor : quantidade < p.ate.valor));
+  const cabe = (p) => {
+    const de = p.apartirDe ?? 0;
+    const acimaDoMinimo = p.deExclusivo ? quantidade > de : quantidade >= de; // ">5" não inclui o 5
+    const abaixoDoMaximo = !p.ate || (p.ate.inclusivo ? quantidade <= p.ate.valor : quantidade < p.ate.valor);
+    return acimaDoMinimo && abaixoDoMaximo;
+  };
   const validas = irmaos.filter(cabe).sort((a, b) => (b.apartirDe ?? 0) - (a.apartirDe ?? 0));
   return validas[0] ?? null;
 }

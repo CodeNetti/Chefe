@@ -9,7 +9,6 @@
   "mostrarNavegador": false,
   "chromePath": "",
   "debug": false,
-  "chavePix": "",
-  "mensagemCliente": "Olá, {cliente}! Seu pedido foi conferido ✅\n\n{itens}\n\n*Total: {total}*\n\nPara pagamento, use a chave Pix abaixo:\n{pix}",
+  "mensagemCliente": "Olá, {cliente}! Seu pedido foi conferido ✅\n\n{itens}\n\n*Total: {total}*",
   "modeloItem": "{qtd} {nome} — {valor}"
 }

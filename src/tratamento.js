@@ -38,7 +38,9 @@ const RE_INICIO_TRECHO = new RegExp(
   'i'
 );
 const RE_QTD_NO_MEIO = new RegExp(`^(.*?\\S)\\s+(\\d+(?:[.,]\\d+)?\\s?(?:${UNIDADES})(?=[\\s\\-–—.:/,]).*[a-z].*)$`, 'i');
-const RE_TOTAL_NO_MEIO = /^(.*?\S)\s+((?:valor\s+)?total\b.*\d.*)$/i;
+// Início de outro item no meio da linha: espaço + quantidade (com unidade opcional) + palavra
+const RE_ITEM_NO_MEIO = new RegExp(`\\s((\\d+(?:[.,]\\d+)?)(?:\\s?(?:${UNIDADES}))?\\s+(?=[a-zà-ú]))`, 'gi');
+const RE_TOTAL_NO_MEIO =/^(.*?\S)\s+((?:valor\s+)?total\b.*\d.*)$/i;
 const RE_ENTREGA_PALAVRA = /\b(?:station|estacao|delivery|entrega|pickup|retirada|metro)\b/; // em texto normalizado
 const RE_PARA = /^(.*?)\s+(?:para|pra|p\/)\s+(?:(?:o|a|os|as)\s+)?(.+)$/i;
 const RE_VALOR_FINAL = /^(.*?)(?:\s*[-–—:=>]+\s*|\s+)(?:R\$\s*)?(\d[\d.,]*)\s*(?:R\$|\$|reais)?\s*$/i;
@@ -274,9 +276,30 @@ function dividirTrechos(linha) {
       t = m[1];
       partes.unshift(m[2]);
     }
-    saida.push(t, ...partes);
+    saida.push(...separarItens(t), ...partes);
   }
   return saida;
+}
+
+/**
+ * Vários itens na mesma linha: "4 Cominho 2 tomate" -> ["4 Cominho", "2 tomate"].
+ * Só em linha que já começa com quantidade; corta antes de cada "número (+unidade) + palavra".
+ * "Produto X 10g - 75$" e "20g Tomate: R$ 1.500,00" não são cortados (depois do número não vem palavra).
+ */
+function separarItens(t) {
+  if (!/^\d/.test(t) || !lerItem(t)) return [t];
+  const cortes = [];
+  for (const m of t.matchAll(RE_ITEM_NO_MEIO)) cortes.push(m.index + m[0].length - m[1].length);
+  if (!cortes.length) return [t];
+  const partes = [];
+  let ini = 0;
+  for (const c of cortes) {
+    partes.push(t.slice(ini, c).trim());
+    ini = c;
+  }
+  partes.push(t.slice(ini).trim());
+  // só aceita o corte se todo pedaço for um item de verdade
+  return partes.every((p) => lerItem(p)) ? partes : [t];
 }
 
 function pareceNome(l) {

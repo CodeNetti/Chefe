@@ -187,13 +187,13 @@ function montarReal(texto) {
 }
 
 test('faixa escrita como texto na planilha', () => {
-  assert.deepStrictEqual(lerFaixa('<50 g'), { apartirDe: 0, ate: { valor: 50, inclusivo: false } });
-  assert.deepStrictEqual(lerFaixa('≥50 e <100 g'), { apartirDe: 50, ate: { valor: 100, inclusivo: false } });
-  assert.deepStrictEqual(lerFaixa('50 a 99'), { apartirDe: 50, ate: { valor: 99, inclusivo: true } });
-  assert.deepStrictEqual(lerFaixa('até 49'), { apartirDe: 0, ate: { valor: 49, inclusivo: true } });
-  assert.deepStrictEqual(lerFaixa('50+'), { apartirDe: 50, ate: null });
-  assert.deepStrictEqual(lerFaixa(50), { apartirDe: 50, ate: null });
-  assert.deepStrictEqual(lerFaixa(''), { apartirDe: null, ate: null });
+  assert.deepStrictEqual(lerFaixa('<50 g'), { apartirDe: 0, deExclusivo: false, ate: { valor: 50, inclusivo: false } });
+  assert.deepStrictEqual(lerFaixa('≥50 e <100 g'), { apartirDe: 50, deExclusivo: false, ate: { valor: 100, inclusivo: false } });
+  assert.deepStrictEqual(lerFaixa('50 a 99'), { apartirDe: 50, deExclusivo: false, ate: { valor: 99, inclusivo: true } });
+  assert.deepStrictEqual(lerFaixa('até 49'), { apartirDe: 0, deExclusivo: false, ate: { valor: 49, inclusivo: true } });
+  assert.deepStrictEqual(lerFaixa('50+'), { apartirDe: 50, deExclusivo: false, ate: null });
+  assert.deepStrictEqual(lerFaixa(50), { apartirDe: 50, deExclusivo: false, ate: null });
+  assert.deepStrictEqual(lerFaixa(''), { apartirDe: null, deExclusivo: false, ate: null });
   assert.strictEqual(lerFaixa('abc'), null);
   // 60g cai na 2ª faixa; 120g fica fora de todas
   assert.match(montarReal('Vulgo: Ana\n60g Produto X').texto, /COD:4020 - R\$ 4\.200,00/);
@@ -295,4 +295,35 @@ test('mensagens do próprio sistema são reconhecidas (e pedidos normais não)',
   for (const pedido of ['Cliente: Ana\n2x - Alface - COD:2121 - R$80', 'Vulgo: Ana\n2 alface', 'RESUMO\nINK ✅\n2x Tomate']) {
     assert.strictEqual(M.ehMensagemDoSistema(pedido), false, pedido);
   }
+});
+
+test('faixas com <= e > (planilha de 26/11/2026): a divisa fica na faixa de cima da lista', () => {
+  const { faixaPara } = require('../src/catalogo');
+  const cel = [['F1', '<=5g', 28], ['F2', '>5g <=10g', 27], ['F3', '>10 <= 50g', 26], ['F4', '>50 <=100g', 23]];
+  const p = new Map(cel.map(([c, faixa, preco]) => [c, { codigo: c, nome: 'Produto Y', preco: preco * 100, ...lerFaixa(faixa), apelidos: [] }]));
+  const esperado = { 1: 'F1', 5: 'F1', 5.5: 'F2', 10: 'F2', 10.5: 'F3', 20: 'F3', 50: 'F3', 51: 'F4', 100: 'F4' };
+  for (const [q, cod] of Object.entries(esperado)) assert.strictEqual(faixaPara(p, p.get('F1'), Number(q))?.codigo, cod, `${q}g`);
+  assert.strictEqual(faixaPara(p, p.get('F1'), 101), null);
+  assert.strictEqual(lerFaixa('maior que 5').deExclusivo, true);
+  assert.strictEqual(lerFaixa('maior ou igual a 5').deExclusivo, false);
+  assert.strictEqual(lerFaixa('> = 5').deExclusivo, false);
+  // pedido de 10g montado pelo Tratamento de Texto usa a faixa de 10 (F2), e a conferência aceita
+  const [r] = T.interpretarTudo('Vulgo: Ana\n10g Produto Y', p);
+  const [ped] = T.montarPedidos(r, p);
+  assert.match(ped.texto, /10g - Produto Y - COD:F2 - R\$ 270,00/);
+  assert.ok(conferir(parsePedido(ped.texto), p, {}).ok);
+});
+
+test('vários itens na mesma linha (26/11/2026): "4 Cominho 2 tomate"', () => {
+  const mk = (c, n, p) => [c, { codigo: c, nome: n, preco: p * 100, apartirDe: null, deExclusivo: false, ate: null, apelidos: [] }];
+  const p = new Map([mk('C1', 'Cominho', 5), mk('T1', 'Tomate', 7.5), mk('X1', 'Produto X', 75)]);
+  const itens = (txt) => T.interpretarTudo(txt, p)[0].itens.map((i) => `${i.quantidade}${i.unidade} ${i.grupo?.nome}`);
+  assert.deepStrictEqual(itens('Vulgo - Einstesn\n4 Cominho 2 tomate\nTotal 35'), ['4x Cominho', '2x Tomate']);
+  assert.deepStrictEqual(itens('Vulgo: Ana\n4kg cominho 2kg tomate'), ['4kg Cominho', '2kg Tomate']);
+  assert.deepStrictEqual(itens('Vulgo: Ana\n2ml Cominho 4ml Tomate'), ['2ml Cominho', '4ml Tomate']);
+  // não corta quando depois do número não vem um produto
+  assert.deepStrictEqual(itens('Vulgo: Ana\nProduto X 10g - 75$'), ['10g Produto X']);
+  const [r] = T.interpretarTudo('Vulgo - Einstesn\n4 Cominho 2 tomate\nTotal 35', p);
+  assert.strictEqual(r.clienteGeral, 'Einstesn');
+  assert.match(T.montarPedidos(r, p)[0].texto, /4x - Cominho - COD:C1 - R\$ 20,00\n2x - Tomate - COD:T1 - R\$ 15,00/);
 });

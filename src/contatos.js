@@ -30,13 +30,28 @@ function ehTelefone(c) {
   return c.id.endsWith('@c.us');
 }
 
+/**
+ * Texto para mostrar no grupo: "Nome (+55 11 99999-0000)", ou só "Nome" quando o WhatsApp
+ * entrega o contato pelo ID interno (@lid), que NÃO é telefone (ex.: 141278687850529).
+ */
+function descreverContato(c) {
+  const tel = c.telefone ? formatarTelefone(c.telefone) : '';
+  if (!tel) return c.nome || 'contato sem telefone visível';
+  return c.nome && c.nome !== tel ? `${c.nome} (${tel})` : tel;
+}
+
+/** Contato da agenda -> com "telefone" (só quando o ID é um telefone de verdade). */
+function comTelefone(c) {
+  return { ...c, telefone: ehTelefone(c) ? c.numero : null };
+}
+
 /** Valida um número no WhatsApp. */
 async function contatoPorNumero(client, texto) {
   const numero = normalizarTelefone(texto);
   if (!numero) return { erro: `"${texto}" não é um telefone válido (use DDD + número)` };
   const wid = await comTimeout(client.getNumberId(numero), 30000, 'validar número');
   if (!wid) return { erro: `O número ${formatarTelefone(numero)} não tem WhatsApp` };
-  return { contato: { id: wid._serialized, nome: formatarTelefone(wid.user), numero: wid.user } };
+  return { contato: { id: wid._serialized, nome: formatarTelefone(numero), numero: wid.user, telefone: numero } };
 }
 
 async function contatoPorNome(client, nome, prefixoPreferido = '55') {
@@ -51,11 +66,11 @@ async function contatoPorNome(client, nome, prefixoPreferido = '55') {
   // Remove duplicados pelo número
   const unicos = [...new Map(pool.map((c) => [c.numero || c.id, c])).values()];
 
-  if (unicos.length === 1) return { contato: unicos[0] };
+  if (unicos.length === 1) return { contato: comTelefone(unicos[0]) };
   if (unicos.length === 0) {
     return { erro: `Contato "${nome}" não encontrado na agenda do WhatsApp`, opcoes: [] };
   }
-  return { erro: `Há ${unicos.length} contatos chamados "${nome}"`, opcoes: unicos };
+  return { erro: `Há ${unicos.length} contatos chamados "${nome}"`, opcoes: unicos.map(comTelefone) };
 }
 
 /**
@@ -71,4 +86,4 @@ async function resolverDestino(client, cliente, destino, prefixoPreferido) {
   return contatoPorNome(client, cliente, prefixoPreferido);
 }
 
-module.exports = { resolverDestino, contatoPorNumero, normalizarTelefone, formatarTelefone };
+module.exports = { resolverDestino, contatoPorNumero, normalizarTelefone, formatarTelefone, descreverContato };

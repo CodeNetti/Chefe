@@ -3,7 +3,7 @@
 const fs = require('fs');
 const [origem, destino] = process.argv.slice(2);
 const config = JSON.parse(fs.readFileSync(origem, 'utf8'));
-config.chavePix = ''; // o cliente digita a dele na primeira abertura
+delete config.chavePix; // desde a 3.0.2 a chave Pix não é usada
 config.debug = false;
 config.chromePath = '';
 fs.writeFileSync(destino, JSON.stringify(config, null, 2) + '\n');

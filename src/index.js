@@ -20,7 +20,7 @@ const { Client, NoAuth } = require('whatsapp-web.js');
 const { parsePedido } = require('./parser');
 const { Catalogo } = require('./catalogo');
 const { conferir } = require('./conferencia');
-const { resolverDestino, contatoPorNumero, formatarTelefone } = require('./contatos');
+const { resolverDestino, contatoPorNumero, descreverContato } = require('./contatos');
 const { Registro } = require('./registro');
 const M = require('./mensagens');
 const { log, normalizar, esperarAleatorio } = require('./util');
@@ -248,7 +248,7 @@ async function tratarMensagem(msg) {
   await reagir(msg, '❓');
   const pergunta = await responderNoGrupo(
     msg,
-    M.mensagemEscolhaGrupo(resultado, busca.erro, busca.opcoes ?? [], formatarTelefone)
+    M.mensagemEscolhaGrupo(resultado, busca.erro, busca.opcoes ?? [], descreverContato)
   );
   if (pergunta?.id) {
     escolhasPendentes.set(pergunta.id.id, { original: msg, resultado, opcoes: busca.opcoes ?? [] });
@@ -270,7 +270,7 @@ async function enviarPedido(msgOriginal, resultado, contato) {
     return false;
   }
 
-  const destino = `${contato.nome} (${formatarTelefone(contato.numero) || contato.id})`;
+  const destino = descreverContato(contato);
   await reagir(msgOriginal, '✅');
   await responderNoGrupo(msgOriginal, M.mensagemControleGrupo(resultado, destino));
   registro.anotar('OK', resultado, `Enviado para ${destino}`);

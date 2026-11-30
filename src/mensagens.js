@@ -24,13 +24,25 @@ function listaItens(resultado, modeloItem) {
   return linhas.join('\n');
 }
 
+/**
+ * Tira do modelo as linhas sobre Pix (desde a 3.0.2 a chave Pix não é enviada ao cliente).
+ * Configs antigas tinham "...\n\nPara pagamento, use a chave Pix abaixo:\n{pix}".
+ */
+function removerPix(modelo) {
+  return String(modelo ?? '')
+    .split('\n')
+    .filter((l) => !/pix/i.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+}
+
 function mensagemCliente(resultado, config) {
-  return aplicarModelo(config.mensagemCliente, {
+  return aplicarModelo(removerPix(config.mensagemCliente), {
     cliente: resultado.cliente,
     itens: listaItens(resultado, config.modeloItem),
     total: formatarReais(resultado.total),
     frete: resultado.frete ? formatarReais(resultado.frete) : '',
-    pix: config.chavePix ?? '',
   });
 }
 
@@ -73,10 +85,10 @@ function mensagemFalhaEnvioGrupo(resultado, motivo) {
 }
 
 /** Pergunta no grupo para quem enviar. opcoes: [{nome, numero}] */
-function mensagemEscolhaGrupo(resultado, motivo, opcoes, formatarTelefone) {
+function mensagemEscolhaGrupo(resultado, motivo, opcoes, descreverContato) {
   const linhas = [`❓ *Pedido conferido — para quem envio?* (${resultado.cliente})`, '', `• ${motivo}`, ''];
   if (opcoes.length) {
-    opcoes.forEach((o, i) => linhas.push(`*${i + 1}* — ${o.nome} (${formatarTelefone(o.numero) || o.id})`));
+    opcoes.forEach((o, i) => linhas.push(`*${i + 1}* — ${descreverContato(o)}`));
     linhas.push('');
     linhas.push('_Responda ESTA mensagem com o número da opção, ou com um telefone (DDD + número). Responda 0 para cancelar._');
   } else {
@@ -149,6 +161,7 @@ function ehMensagemDoSistema(texto) {
 }
 
 module.exports = {
+  removerPix,
   ehMensagemDoSistema,
   mensagemPerguntaTratamento,
   mensagemConfirmacaoTratamento,

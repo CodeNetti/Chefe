@@ -6,7 +6,7 @@ Confere automaticamente os pedidos postados em um grupo do WhatsApp contra a pla
 
 1. Vá em **[Releases](../../releases/latest)** e baixe o arquivo **`DominioDoChefe.zip`**. Ele já traz tudo, e não precisa instalar nada.
 2. Extraia a pasta em um lugar fixo do computador (ex.: Documentos).
-3. Abra o **`iniciar.bat`**, entre com **usuário e senha** da assinatura, digite a sua chave Pix e escaneie o QR Code com o WhatsApp.
+3. Abra o **`iniciar.bat`**, entre com **usuário e senha** da assinatura e escaneie o QR Code com o WhatsApp.
 
 > O botão verde **Code → Download ZIP** baixa só o código-fonte, sem o Node e o Chrome. Para usar o sistema, baixe pelo **Releases**.
 
@@ -105,7 +105,7 @@ npm install
 iniciar.bat
 ```
 
-1. Ao abrir, aparece a tela "CHEFE", o login (usuário e senha, veja [FIREBASE.md](FIREBASE.md)) e a pergunta da chave Pix (ENTER mantém a atual). A resposta fica salva no `config.json`. Essa pergunta só aparece quando o `iniciar.bat` é aberto, não nas reinicializações automáticas.
+1. Ao abrir, aparece a tela "CHEFE", e o login (usuário e senha, veja [FIREBASE.md](FIREBASE.md)). O login só é pedido quando o `iniciar.bat` é aberto, não nas reinicializações automáticas.
 1. Na primeira vez, aparece um QR Code no terminal. No celular, abra **WhatsApp > Aparelhos conectados > Conectar aparelho** e escaneie. A sessão fica salva em `.sessao/`.
 2. O `iniciar.bat` reinicia o sistema automaticamente se ele cair ou se o WhatsApp desconectar.
 3. Os pedidos que chegarem com o sistema desligado são conferidos quando ele voltar. A busca vai até as últimas `historicoAoIniciar` mensagens.
@@ -125,8 +125,7 @@ iniciar.bat
 | `debug` | `true` mostra no terminal cada mensagem que chega no grupo. |
 | `mostrarNavegador` | `true` mostra a janela do Chrome, útil para depurar. |
 | `chromePath` | Caminho de um Chrome instalado. Se ficar vazio, usa o Chrome que vem com o sistema. |
-| `chavePix` | Chave Pix para recebimento, inserida em `{pix}`. |
-| `mensagemCliente` | Modelo da mensagem enviada ao cliente. Aceita `{cliente}`, `{itens}`, `{total}`, `{frete}` e `{pix}`. O frete, quando houver, já aparece no fim de `{itens}`. |
+| `mensagemCliente` | Modelo da mensagem enviada ao cliente. Aceita `{cliente}`, `{itens}`, `{total}` e `{frete}`. Desde a 3.0.2 a chave Pix não é enviada ao cliente: linhas com "Pix" em modelos antigos são removidas. O frete, quando houver, já aparece no fim de `{itens}`. |
 | `modeloItem` | Modelo de cada item. Aceita `{qtd}` (já com a unidade: `2x`, `5g`), `{nome}`, `{unitario}` e `{valor}`. |
 
 ## Relatório
@@ -139,7 +138,7 @@ Cada conferência fica registrada em `resultados/conferencias_AAAA-MM.csv`, que 
 npm run empacotar
 ```
 
-Gera `dist/DominioDoChefe.zip`, que já leva o Node (`runtime/`) e o Chrome (`chrome/`). O cliente só precisa extrair e abrir o `iniciar.bat`. O pacote **não** leva a sua sessão do WhatsApp (`.sessao/`), nem `estado/` e `resultados/`, e vai com a chave Pix vazia, para o cliente digitar a dele. O `empacotar` se recusa a gerar o pacote se `src/firebase-config.js` não estiver preenchido.
+Gera `dist/DominioDoChefe.zip`, que já leva o Node (`runtime/`) e o Chrome (`chrome/`). O cliente só precisa extrair e abrir o `iniciar.bat`. O pacote **não** leva a sua sessão do WhatsApp (`.sessao/`), nem `estado/` e `resultados/`. O `empacotar` se recusa a gerar o pacote se `src/firebase-config.js` não estiver preenchido.
 
 A `whatsapp-web.js` está instalada direto do GitHub (commit `38eb45b`, correção #201990), porque a versão 1.34.8 do npm não gera QR Code desde a mudança do WhatsApp Web de 23/11/2026. Quando sair uma versão nova no npm com essa correção, dá para voltar a instalar pelo npm.
 

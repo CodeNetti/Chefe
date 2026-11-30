@@ -1,12 +1,12 @@
-// Tela de abertura: desenho "CHEFE" + login do assinante (Firebase) + pergunta da chave Pix.
+// Tela de abertura: desenho "CHEFE" + login do assinante (Firebase).
 // Roda UMA vez quando o iniciar.bat é aberto (não roda nas reinicializações automáticas).
 // Sai com código 1 (o iniciar.bat para) se o login falhar ou o acesso não estiver liberado.
 
 const fs = require('fs');
 const path = require('path');
-const readline = require('readline');
 const { criarLicenca } = require('./licenca');
 const { perguntarLinha, perguntarSenha } = require('./terminal');
+const { removerPix } = require('./mensagens');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARQ_CONFIG = path.join(RAIZ, 'config.json');
@@ -56,10 +56,6 @@ function banner() {
   console.log('');
 }
 
-function perguntar(rl, texto) {
-  return new Promise((resolve) => rl.question(texto, (r) => resolve(r.trim())));
-}
-
 /** Login do assinante. true = liberado. Até 3 tentativas de senha. */
 async function fazerLogin() {
   const licenca = criarLicenca({ raiz: RAIZ });
@@ -106,11 +102,19 @@ async function main() {
     process.exit(1);
   }
 
-  // Configs da versão 1 não têm o grupo de tratamento: acrescenta o padrão
+  // Atualiza configs de versões antigas
+  let mudou = false;
   if (!('grupoTratamento' in config)) {
-    config.grupoTratamento = 'Tratamento de Texto';
-    fs.writeFileSync(ARQ_CONFIG, JSON.stringify(config, null, 2) + '\n');
+    config.grupoTratamento = 'Tratamento de Texto'; // versão 1 não tinha
+    mudou = true;
   }
+  if ('chavePix' in config || /pix/i.test(config.mensagemCliente ?? '')) {
+    // desde a 3.0.2 a chave Pix não é mais enviada ao cliente
+    delete config.chavePix;
+    config.mensagemCliente = removerPix(config.mensagemCliente);
+    mudou = true;
+  }
+  if (mudou) fs.writeFileSync(ARQ_CONFIG, JSON.stringify(config, null, 2) + '\n');
 
 
   // Sem teclado (ex.: rodando em segundo plano): segue com o que já está salvo
@@ -122,29 +126,6 @@ async function main() {
     process.exit(1);
   }
 
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const atual = String(config.chavePix ?? '').trim();
-  let chave = '';
-
-  if (atual) {
-    console.log(`  ${cinza('Chave Pix atual:')} ${verde(atual)}`);
-    chave = await perguntar(rl, `  ${ciano('➜')} Digite uma nova chave Pix ou aperte ${amarelo('ENTER')} para manter: `);
-    if (!chave) chave = atual;
-  } else {
-    while (!chave) {
-      chave = await perguntar(rl, `  ${ciano('➜')} Digite a chave Pix para recebimento: `);
-      if (!chave) console.log(vermelho('  A chave Pix é obrigatória.'));
-    }
-  }
-  rl.close();
-
-  if (chave !== atual) {
-    config.chavePix = chave;
-    fs.writeFileSync(ARQ_CONFIG, JSON.stringify(config, null, 2) + '\n');
-    console.log(verde('  ✔ Chave Pix salva.'));
-  } else {
-    console.log(verde('  ✔ Chave Pix mantida.'));
-  }
   console.log('');
 }
 

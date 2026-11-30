@@ -8,12 +8,10 @@ COMO INICIAR
   2. De dois cliques em "iniciar.bat".
   3. Entre com o USUARIO e a SENHA da sua assinatura.
      (A senha nao aparece enquanto voce digita: aparece *****.)
-  4. Digite a chave Pix para recebimento (ou aperte ENTER para
-     manter a ultima usada).
-  5. Na primeira vez aparece um QR Code. No celular, abra:
+  4. Na primeira vez aparece um QR Code. No celular, abra:
      WhatsApp > Aparelhos conectados > Conectar aparelho
      e escaneie o codigo.
-  6. Pronto. Deixe a janela aberta (pode minimizar).
+  5. Pronto. Deixe a janela aberta (pode minimizar).
 
 ASSINATURA
   O sistema precisa de internet para conferir a assinatura ao abrir
