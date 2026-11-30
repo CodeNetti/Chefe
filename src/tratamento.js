@@ -149,11 +149,19 @@ function indexar(produtos, aprendidos = {}) {
     g.linhas.push(p);
     (p.apelidos || []).forEach((a) => g.chaves.add(chave(a)));
   }
+  // Apelido aprendido que é ambíguo na planilha ("mamao" com Mamão Papaya e Mamão Graúdo) é
+  // ignorado: senão todo "mamao" iria sempre para o 1º escolhido (bug de 30/11/2026)
+  const base = [...grupos.values()];
   for (const [termo, nome] of Object.entries(aprendidos)) {
     const g = grupos.get(normalizar(nome));
-    if (g) g.chaves.add(chave(termo));
+    if (g && !ehAmbiguo(termo, base, produtos)) g.chaves.add(chave(termo));
   }
   return [...grupos.values()];
+}
+
+/** O termo combina com 2+ produtos da planilha (sem contar apelidos aprendidos)? */
+function ehAmbiguo(termo, base, produtos) {
+  return acharProduto(termo, base, produtos).length >= 2;
 }
 
 function contemPalavras(texto, trecho) {
@@ -506,7 +514,9 @@ function aplicarResposta(r, pend, texto, produtos, aprendidos = {}) {
     inferirQuantidade(it, produtos);
     const termo = chave(it.termo);
     const ehCodigo = /\d/.test(it.termo) && produtos.has(normalizarCodigo(it.termo));
-    const apelido = termo && !ehCodigo && !g.chaves.has(termo) ? { termo, nome: g.nome } : null;
+    // Só aprende palavra que a planilha não resolvia; palavra ambígua vale só para este pedido
+    const ambiguo = termo && ehAmbiguo(it.termo, indexar(produtos), produtos);
+    const apelido = termo && !ehCodigo && !ambiguo && !g.chaves.has(termo) ? { termo, nome: g.nome } : null;
     return { ok: true, apelido };
   }
 

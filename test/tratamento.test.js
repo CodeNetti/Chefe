@@ -327,3 +327,34 @@ test('vários itens na mesma linha (26/11/2026): "4 Cominho 2 tomate"', () => {
   assert.strictEqual(r.clienteGeral, 'Einstesn');
   assert.match(T.montarPedidos(r, p)[0].texto, /4x - Cominho - COD:C1 - R\$ 20,00\n2x - Tomate - COD:T1 - R\$ 15,00/);
 });
+
+test('palavra ambígua não vira apelido (30/11/2026): "mamao" com Mamão Papaya e Mamão Graúdo', () => {
+  const mk = (c, n, p) => [c, { codigo: c, nome: n, preco: p * 100, apartirDe: null, deExclusivo: false, ate: null, apelidos: [] }];
+  const p = new Map([mk('M1', 'Mamão Papaya', 10), mk('M2', 'Mamão Graúdo', 12), mk('T1', 'Tomate', 7.5)]);
+
+  // 1º pedido: pergunta qual mamão; responder "1" resolve ESTE pedido, mas não aprende
+  const [r] = T.interpretarTudo('Vulgo: Ana\n2 mamao', p);
+  const pend = T.proximaPendencia(r);
+  assert.strictEqual(pend.tipo, 'produto');
+  assert.strictEqual(pend.opcoes.length, 2);
+  const res = T.aplicarResposta(r, pend, '1', p, {});
+  assert.ok(res.ok);
+  assert.strictEqual(r.itens[0].grupo.nome, 'Mamão Papaya');
+  assert.strictEqual(res.apelido, null);
+
+  // 2º pedido: continua perguntando
+  const [r2] = T.interpretarTudo('Vulgo: Bia\n3 mamao', p);
+  assert.strictEqual(T.proximaPendencia(r2)?.opcoes.length, 2);
+
+  // apelido ambíguo já gravado por versões antigas é ignorado
+  const [r3] = T.interpretarTudo('Vulgo: Bia\n3 mamao', p, { aprendidos: { mamao: 'Mamão Papaya' } });
+  assert.strictEqual(T.proximaPendencia(r3)?.tipo, 'produto');
+
+  // palavra desconhecida continua sendo aprendida
+  const [r4] = T.interpretarTudo('Vulgo: Bia\n3 papaia gigante', p);
+  const res4 = T.aplicarResposta(r4, T.proximaPendencia(r4), 'Mamão Papaya', p, {});
+  assert.ok(res4.ok);
+  assert.deepStrictEqual(res4.apelido, { termo: 'papaia gigante', nome: 'Mamão Papaya' });
+  // e nomes completos seguem diretos
+  assert.strictEqual(T.interpretarTudo('Vulgo: Bia\n3 mamao graudo', p)[0].itens[0].grupo?.nome, 'Mamão Graúdo');
+});
