@@ -148,7 +148,7 @@ function mensagemConfirmacaoTratamento(pedidos, ignoradas = []) {
 }
 
 // Toda mensagem que o sistema posta nos grupos começa com uma destas marcas
-const MARCAS_SISTEMA = ['➡️', '➡', '❓', '⚠️', '⚠', '🚫', '✅', '❌'];
+const MARCAS_SISTEMA = ['➡️', '➡', '❓', '⚠️', '⚠', '🚫', '✅', '❌', '🔎'];
 
 /**
  * A mensagem é uma resposta/confirmação postada pelo próprio sistema?

@@ -358,3 +358,17 @@ test('palavra ambígua não vira apelido (30/11/2026): "mamao" com Mamão Papaya
   // e nomes completos seguem diretos
   assert.strictEqual(T.interpretarTudo('Vulgo: Bia\n3 mamao graudo', p)[0].itens[0].grupo?.nome, 'Mamão Graúdo');
 });
+
+test('palavra por palavra (02/12/2026): "tomatinho viana" -> Tomate Viana', () => {
+  const mk = (c, n, p) => [c, { codigo: c, nome: n, preco: p * 100, apartirDe: null, deExclusivo: false, ate: null, apelidos: [] }];
+  const p = new Map([mk('T1', 'Tomate', 7.5), mk('TV', 'Tomate Viana', 9), mk('C1', 'Cebola', 5), mk('CB', 'Cebolinha', 3)]);
+  const idx = T.indexar(p);
+  const achar = (t) => T.acharProduto(t, idx, p).map((g) => g.nome);
+  assert.deepStrictEqual(achar('tomatinho viana'), ['Tomate Viana']);
+  assert.deepStrictEqual(achar('tomatinho'), ['Tomate']);
+  assert.deepStrictEqual(achar('cebolinha'), ['Cebolinha']); // nome exato continua valendo primeiro
+  assert.deepStrictEqual(achar('xyzabc'), []);
+  const [r] = T.interpretarTudo('Vulgo: Ana\n2 tomatinho viana', p);
+  assert.strictEqual(T.proximaPendencia(r), null);
+  assert.match(T.montarPedidos(r, p)[0].texto, /2x - Tomate Viana - COD:TV/);
+});

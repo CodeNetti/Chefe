@@ -108,8 +108,7 @@ iniciar.bat
 1. Ao abrir, aparece a tela "CHEFE", e o login (usuário e senha, veja [FIREBASE.md](FIREBASE.md)). O login só é pedido quando o `iniciar.bat` é aberto, não nas reinicializações automáticas.
 1. Na primeira vez, aparece um QR Code no terminal. No celular, abra **WhatsApp > Aparelhos conectados > Conectar aparelho** e escaneie. A sessão fica salva em `.sessao/`.
 2. O `iniciar.bat` reinicia o sistema automaticamente se ele cair ou se o WhatsApp desconectar.
-3. Os pedidos que chegarem com o sistema desligado são conferidos quando ele voltar. A busca vai até as últimas `historicoAoIniciar` mensagens.
-4. Na **primeira** execução, as mensagens antigas do grupo são ignoradas.
+3. **Mensagens antigas:** ao ligar, se houver pedidos ainda não tratados no grupo (na primeira vez no grupo, ou que chegaram com o sistema desligado), o sistema **pergunta no grupo** se é para relê-los. Responda **SIM** para conferir/montar ou **NÃO** para ignorar. Enquanto ninguém responde, pedidos novos seguem normalmente. A busca vai até as últimas `historicoAoIniciar` mensagens.
 
 ## config.json
 
@@ -120,7 +119,7 @@ iniciar.bat
 | `planilhaProdutos` | Caminho da planilha. |
 | `exigirTotal` | `true` faz a linha `Total` ser obrigatória. |
 | `toleranciaCentavos` | Diferença aceita por arredondamento. `0` = exato. |
-| `historicoAoIniciar` | Quantas mensagens recentes reverificar ao ligar. |
+| `historicoAoIniciar` | Quantas mensagens recentes olhar ao ligar, para perguntar se é para reler os pedidos antigos. `0` = nunca pergunta. |
 | `prefixoPreferido` | Prefixo de telefone priorizado quando há contatos com o mesmo nome (padrão `55`). |
 | `debug` | `true` mostra no terminal cada mensagem que chega no grupo. |
 | `mostrarNavegador` | `true` mostra a janela do Chrome, útil para depurar. |

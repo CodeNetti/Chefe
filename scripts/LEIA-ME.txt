@@ -73,6 +73,11 @@ PARA PARAR
 TROCAR DE WHATSAPP
   Feche o sistema, apague a pasta ".sessao" e inicie de novo.
 
+MENSAGENS ANTIGAS
+  Ao abrir, se houver pedidos antigos ainda nao tratados no grupo,
+  o sistema pergunta no proprio grupo se e para rele-los.
+  Responda SIM para conferir ou NAO para ignorar.
+
 SE O WHATSAPP DESCONECTAR ("LOGOUT")
   Acontece quando o computador e removido em "Aparelhos conectados"
   ou quando o proprio WhatsApp desconecta. O sistema mostra um novo

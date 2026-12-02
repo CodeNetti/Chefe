@@ -45,6 +45,10 @@ const pendentesTratamento = new Map();
 // chave = ID da mensagem de pergunta -> { original, resultado, opcoes }
 // (fica só em memória: se o sistema reiniciar, poste o pedido de novo)
 const escolhasPendentes = new Map();
+
+// Pergunta "reler as mensagens antigas?" aguardando SIM/NÃO, por grupo.
+// chave = ID do grupo -> { perguntaId, mensagens } (só em memória: ao reiniciar, pergunta de novo)
+const historicoPendente = new Map();
 // Resposta de escolha: só número da opção ou telefone
 const RE_ESCOLHA = /^\s*\+?[\d\s().-]{1,20}\s*$/;
 
@@ -212,23 +216,90 @@ client.on('ready', () =>
 client.on('message_create', (msg) => enfileirar(() => tratarMensagem(msg)));
 
 /** Ao iniciar, trata mensagens que chegaram enquanto o sistema estava desligado. */
+/**
+ * Ao iniciar: mensagens antigas ainda não tratadas (na 1ª vez no grupo, ou que chegaram com o
+ * sistema desligado) NÃO são mais conferidas sozinhas. O sistema pergunta no grupo se é para
+ * reler (SIM) ou ignorar (NÃO). Enquanto ninguém responde, pedidos novos seguem normalmente.
+ */
 async function processarHistorico(id, nome) {
   const limite = config.historicoAoIniciar ?? 50;
   if (limite <= 0) return;
   const grupo = await comTimeout(client.getChatById(id), 60000, 'abrir o grupo');
   const mensagens = await comTimeout(grupo.fetchMessages({ limit: limite }), 60000, 'buscar mensagens antigas');
 
-  if (registro.grupoNovo(id)) {
-    // Primeira vez deste grupo: não mexe em mensagens antigas, só marca como vistas
-    mensagens.forEach((m) => registro.marcarProcessado(m.id._serialized));
-    registro.marcarGrupo(id);
-    log(`ℹ️  Primeira vez no grupo "${nome}": ${mensagens.length} mensagens antigas ignoradas`);
+  const primeiraVez = registro.grupoNovo(id);
+  if (primeiraVez) registro.marcarGrupo(id);
+
+  const ehTratamento = id === grupoTratamentoId;
+  let produtos = null;
+  if (ehTratamento) produtos = await catalogo.obter().catch(() => null);
+  const pareceNovo = (m) =>
+    m.type === 'chat' &&
+    !registro.jaProcessado(m.id._serialized) &&
+    !enviadosPeloSistema.has(m.id._serialized) &&
+    !(m.fromMe && M.ehMensagemDoSistema(m.body)) &&
+    (ehTratamento ? !!produtos && T.interpretarTudo(m.body, produtos).length > 0 : !!parsePedido(m.body));
+
+  const antigas = mensagens.filter(pareceNovo);
+  // O resto (conversa, respostas, mensagens do sistema) só é marcado como visto
+  mensagens.filter((m) => !antigas.includes(m)).forEach((m) => registro.marcarProcessado(m.id._serialized));
+  if (!antigas.length) {
+    if (primeiraVez) log(`ℹ️  Primeira vez no grupo "${nome}": nenhum pedido antigo para reler`);
     return;
   }
 
-  const pendentes = mensagens.filter((m) => !registro.jaProcessado(m.id._serialized));
-  if (pendentes.length) log(`🔎 "${nome}": verificando ${pendentes.length} mensagens recebidas enquanto estava desligado`);
-  for (const m of pendentes) await tratarMensagem(m);
+  const tipo = ehTratamento ? 'pedido(s) para montar' : 'pedido(s) para conferir';
+  const lista = antigas.slice(-5).map((m) => {
+    const hora = new Date(m.timestamp * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `• ${hora} — ${String(m.body).split('\n')[0].slice(0, 40)}`;
+  });
+  const texto = [
+    `❓ *Encontrei ${antigas.length} ${tipo} antigo(s) neste grupo*`,
+    primeiraVez ? '_(primeira vez do sistema neste grupo)_' : '_(chegaram enquanto o sistema estava desligado)_',
+    '',
+    ...lista,
+    ...(antigas.length > 5 ? [`• ... e mais ${antigas.length - 5}`] : []),
+    '',
+    '_Responda *SIM* para reler e tratar essas mensagens, ou *NÃO* para ignorar._',
+  ].join('\n');
+
+  try {
+    await esperarAleatorio();
+    const pergunta = await comTimeout(client.sendMessage(id, texto), 60000, 'perguntar sobre mensagens antigas');
+    if (pergunta?.id) {
+      enviadosPeloSistema.add(pergunta.id._serialized);
+      registro.marcarProcessado(pergunta.id._serialized);
+      historicoPendente.set(id, { perguntaId: pergunta.id.id, mensagens: antigas });
+    }
+    log(`❓ "${nome}": ${antigas.length} ${tipo} antigo(s). Perguntei no grupo se é para reler (SIM/NÃO).`);
+  } catch (e) {
+    log(`⚠️  "${nome}": não consegui perguntar sobre as mensagens antigas (${e.message}). Elas não foram tratadas.`);
+  }
+}
+
+/** Resposta SIM/NÃO à pergunta das mensagens antigas. true = era essa resposta (já tratada). */
+async function responderHistorico(msg, chatId) {
+  const pend = historicoPendente.get(chatId);
+  if (!pend) return false;
+  const resposta = normalizar(msg.body).replace(/[!.]/g, '').trim();
+  const sim = ['sim', 's', 'yes'].includes(resposta);
+  const nao = ['nao', 'n', 'no'].includes(resposta);
+  if (!sim && !nao) return false;
+  const citada = await idCitado(msg);
+  if (citada && citada !== pend.perguntaId) return false; // está respondendo outra pergunta
+
+  historicoPendente.delete(chatId);
+  registro.marcarProcessado(msg.id._serialized);
+  if (nao) {
+    pend.mensagens.forEach((m) => registro.marcarProcessado(m.id._serialized));
+    await responderNoGrupo(msg, `🚫 Ok, ${pend.mensagens.length} mensagem(ns) antiga(s) ignorada(s).`, chatId);
+    log(`🚫 Mensagens antigas ignoradas a pedido do grupo (${pend.mensagens.length})`);
+    return true;
+  }
+  await responderNoGrupo(msg, `🔎 Ok, relendo ${pend.mensagens.length} mensagem(ns) antiga(s)...`, chatId);
+  log(`🔎 Relendo ${pend.mensagens.length} mensagens antigas a pedido do grupo`);
+  for (const m of pend.mensagens) await tratarMensagem(m);
+  return true;
 }
 
 async function tratarMensagem(msg) {
@@ -244,6 +315,7 @@ async function tratarMensagem(msg) {
   if (msg.type !== 'chat') return;
   if (enviadosPeloSistema.has(id) || registro.jaProcessado(id)) return;
   if (msg.fromMe && M.ehMensagemDoSistema(msg.body)) return; // resposta do próprio sistema
+  if (await responderHistorico(msg, grupoId)) return; // SIM/NÃO sobre as mensagens antigas
 
   // Resposta a uma pergunta "para quem envio?" (número da opção ou telefone)
   if (RE_ESCOLHA.test(msg.body) && escolhasPendentes.size) {
@@ -398,6 +470,7 @@ async function tratarTexto(msg) {
   if (enviadosPeloSistema.has(id) || registro.jaProcessado(id)) return;
   // Confirmação/pergunta do próprio sistema: relida após reiniciar, viraria pedido repetido
   if (msg.fromMe && M.ehMensagemDoSistema(msg.body)) return;
+  if (await responderHistorico(msg, grupoTratamentoId)) return; // SIM/NÃO sobre as mensagens antigas
   if (config.debug) log(`📨 Tratamento [${msg.fromMe ? 'minha' : 'colega'}] "${String(msg.body).split('\n')[0].slice(0, 60)}"`);
 
   // Resposta a uma pergunta? Pela citação; sem citação, só se houver uma pergunta aberta

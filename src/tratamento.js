@@ -204,7 +204,57 @@ function acharProduto(texto, idx, produtos, { soExato = false } = {}) {
       achados.push(g);
     }
   }
-  return melhor <= limite ? achados : [];
+  if (melhor <= limite) return achados;
+  return porPalavras(t, idx);
+}
+
+// Palavras que não identificam produto
+const PALAVRAS_VAZIAS = new Set(['de', 'do', 'da', 'dos', 'das', 'com', 'e', 'o', 'a', 'os', 'as', 'of', 'the']);
+
+/** Raiz da palavra: sem diminutivo e sem a vogal final. "tomatinho"/"tomate" -> "tomat", "cebolinha"/"cebola" -> "cebol". */
+function raiz(palavra) {
+  let w = palavra;
+  const semDiminutivo = w.replace(/z?inh[oa]$/, '');
+  if (semDiminutivo.length >= 4) w = semDiminutivo; // "vinho" e "caminho" ficam como estão
+  if (w.length > 4) w = w.replace(/[aeiou]$/, '');
+  return w;
+}
+
+function palavraCasa(a, b) {
+  const ra = raiz(a);
+  const rb = raiz(b);
+  return ra === rb || (ra.length >= 5 && rb.length >= 5 && distancia(ra, rb) <= 1);
+}
+
+const palavrasDe = (texto) => texto.split(' ').filter((w) => w && !PALAVRAS_VAZIAS.has(w));
+
+/**
+ * Último recurso: compara palavra por palavra (bug de 02/12/2026: "tomatinho viana" -> Tomate Viana).
+ * Vale o produto com TODAS as palavras do nome encontradas no pedido; entre esses, o que casou
+ * mais palavras (Tomate Viana ganha de Tomate em "tomatinho viana"). Empate -> pergunta.
+ */
+function porPalavras(t, idx) {
+  const doPedido = palavrasDe(t);
+  if (!doPedido.length) return [];
+  let melhor = 0;
+  let achados = [];
+  for (const g of idx) {
+    let pontos = 0;
+    for (const c of g.chaves) {
+      const doProduto = palavrasDe(c);
+      if (!doProduto.length) continue;
+      const todas = doProduto.every((pw) => doPedido.some((ow) => palavraCasa(ow, pw)));
+      if (todas) pontos = Math.max(pontos, doProduto.length);
+    }
+    if (!pontos) continue;
+    if (pontos > melhor) {
+      melhor = pontos;
+      achados = [g];
+    } else if (pontos === melhor) {
+      achados.push(g);
+    }
+  }
+  return achados;
 }
 
 // ---------- linhas ----------
