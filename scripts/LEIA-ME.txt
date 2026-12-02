@@ -72,3 +72,9 @@ PARA PARAR
 
 TROCAR DE WHATSAPP
   Feche o sistema, apague a pasta ".sessao" e inicie de novo.
+
+SE O WHATSAPP DESCONECTAR ("LOGOUT")
+  Acontece quando o computador e removido em "Aparelhos conectados"
+  ou quando o proprio WhatsApp desconecta. O sistema mostra um novo
+  QR Code na mesma janela: e so escanear de novo. Se o QR Code nao
+  aparecer, feche o sistema, apague a pasta ".sessao" e abra de novo.

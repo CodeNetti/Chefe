@@ -91,7 +91,8 @@ function acharNavegador() {
 // A sessão do WhatsApp fica salva no perfil do Chrome em .sessao/session (mesma pasta que o
 // LocalAuth usava). Não usamos o LocalAuth porque, desde a mudança do WhatsApp Web de
 // 23/11/2026 (página /login/), ele impede o QR Code de aparecer na primeira conexão.
-puppeteer.userDataDir = path.join(RAIZ, '.sessao', 'session');
+const PASTA_SESSAO = path.join(RAIZ, '.sessao', 'session');
+puppeteer.userDataDir = PASTA_SESSAO;
 
 const client = new Client({
   authStrategy: new NoAuth(),
@@ -108,7 +109,53 @@ client.on('qr', (qr) => {
 client.on('authenticated', () => log('🔐 Autenticado'));
 client.on('auth_failure', (m) => log('❌ Falha na autenticação:', m));
 
+// LOGOUT = o WhatsApp desfez o vínculo deste computador (pelo celular ou pelo próprio WhatsApp).
+// Depois dele a whatsapp-web.js limpa a página e mostra um QR Code novo SOZINHA. Antes o sistema
+// reiniciava na hora, no meio dessa limpeza; a sessão morta ficava salva (o NoAuth não apaga nada)
+// e cada reinício desconectava de novo, sem nunca mostrar o QR Code (bug de 02/12/2026).
+// Agora: espera o QR Code. Se ele não vier em 90 s, apaga a sessão e reinicia.
+let esperandoQrAposLogout = null;
+
+client.on('qr', () => {
+  if (esperandoQrAposLogout) clearTimeout(esperandoQrAposLogout);
+  esperandoQrAposLogout = null;
+});
+
+async function apagarSessaoEReiniciar() {
+  log('🔌 O QR Code não apareceu. Apagando a sessão antiga e reiniciando...');
+  try {
+    await comTimeout(client.destroy(), 20000, 'fechar o navegador');
+  } catch (e) {
+    /* o navegador já pode ter fechado */
+  }
+  try {
+    fs.rmSync(PASTA_SESSAO, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    log('📱 Sessão apagada. Ao reiniciar vai aparecer um NOVO QR Code: escaneie com o WhatsApp.');
+  } catch (e) {
+    log(`⚠️  Não consegui apagar a sessão (${e.message}). Feche o sistema, apague a pasta ".sessao" e abra de novo.`);
+  }
+  process.exit(1); // o iniciar.bat reinicia e mostra o QR Code
+}
+
+// Erro interno da biblioteca durante a limpeza pós-LOGOUT (ex.: "Execution context was destroyed")
+// não pode derrubar o sistema enquanto ele espera o QR Code. Fora disso, mantém o comportamento
+// padrão do Node: encerra e o iniciar.bat reinicia.
+process.on('unhandledRejection', (erro) => {
+  if (esperandoQrAposLogout) {
+    log('⚠️  Erro interno durante a desconexão (ignorado, aguardando o QR Code):', erro?.message || erro);
+    return;
+  }
+  log('💥 Erro inesperado:', erro?.stack || erro);
+  process.exit(1);
+});
+
 client.on('disconnected', (motivo) => {
+  if (motivo === 'LOGOUT') {
+    if (esperandoQrAposLogout) return;
+    log('🔌 O WhatsApp desconectou este computador (LOGOUT). Aguardando o novo QR Code para conectar de novo...');
+    esperandoQrAposLogout = setTimeout(apagarSessaoEReiniciar, 90000);
+    return;
+  }
   log('🔌 Desconectado:', motivo, '— encerrando para reiniciar.');
   process.exit(1); // o iniciar.bat reinicia automaticamente
 });
