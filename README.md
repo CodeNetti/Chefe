@@ -121,6 +121,7 @@ iniciar.bat
 | `toleranciaCentavos` | Diferença aceita por arredondamento. `0` = exato. |
 | `historicoAoIniciar` | Quantas mensagens recentes olhar ao ligar, para perguntar se é para reler os pedidos antigos. `0` = nunca pergunta. |
 | `prefixoPreferido` | Prefixo de telefone priorizado quando há contatos com o mesmo nome (padrão `55`). |
+| `enviarAoCliente` | **Versão Gabriel (3.1.0-gabriel):** só com `true` o pedido conferido é enviado ao cliente final. Sem a opção ou com `false`, a conferência fica só no grupo de pedidos (✅ + resumo, sem "Enviado para"). |
 | `debug` | `true` mostra no terminal cada mensagem que chega no grupo. |
 | `mostrarNavegador` | `true` mostra a janela do Chrome, útil para depurar. |
 | `chromePath` | Caminho de um Chrome instalado. Se ficar vazio, usa o Chrome que vem com o sistema. |

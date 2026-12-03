@@ -56,12 +56,15 @@ function mensagemErroGrupo(resultado) {
   ].join('\n');
 }
 
-/** Resumo para os vendedores no grupo (sem saudação ao cliente). */
+/**
+ * Resumo para os vendedores no grupo (sem saudação ao cliente).
+ * destino = null: envio ao cliente desligado (config.enviarAoCliente = false), sem a linha "Enviado para".
+ */
 function mensagemControleGrupo(resultado, destino) {
   return [
     '✅ *Pedido conferido — valores corretos*',
     `Cliente: ${resultado.cliente}`,
-    `Enviado para: ${destino || resultado.cliente}`,
+    ...(destino === null ? [] : [`Enviado para: ${destino || resultado.cliente}`]),
     ...(resultado.entrega ? [`Entrega: ${resultado.entrega}`] : []),
     '',
     ...resultado.itens.map(

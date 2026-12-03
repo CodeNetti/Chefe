@@ -159,3 +159,12 @@ test('3.0.2: "Enviado para" não mostra o ID interno do WhatsApp (@lid) como tel
   const escolha = M.mensagemEscolhaGrupo({ cliente: 'VB' }, 'Há 2', [{ nome: 'VB', id: '1@lid', numero: '141278687850529', telefone: null }], descreverContato);
   assert.doesNotMatch(escolha, /141278687850529/);
 });
+
+test('3.1.0-gabriel: com envio ao cliente desligado, a mensagem do grupo não tem "Enviado para"', () => {
+  const r = conferir(parsePedido('Cliente: Ana\n2x - Alface - COD:2121 - R$80,00'), produtos, config);
+  const semEnvio = M.mensagemControleGrupo(r, null);
+  assert.doesNotMatch(semEnvio, /Enviado para/);
+  assert.match(semEnvio, /Pedido conferido — valores corretos\*\nCliente: Ana\n/);
+  assert.match(M.mensagemControleGrupo(r, 'Ana (+55 11 99999-0000)'), /Enviado para: Ana/);
+  assert.ok(M.ehMensagemDoSistema(semEnvio));
+});

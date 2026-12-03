@@ -6,6 +6,7 @@
   "toleranciaCentavos": 0,
   "historicoAoIniciar": 50,
   "prefixoPreferido": "55",
+  "enviarAoCliente": false,
   "mostrarNavegador": false,
   "chromePath": "",
   "debug": false,

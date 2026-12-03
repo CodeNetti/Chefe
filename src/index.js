@@ -350,6 +350,16 @@ async function tratarMensagem(msg) {
     return;
   }
 
+  // Versão Gabriel: a conferência fica só no grupo, nada vai ao cliente final.
+  // Só envia com "enviarAoCliente": true explícito no config.json (sem a opção = não envia).
+  if (config.enviarAoCliente !== true) {
+    await reagir(msg, '✅');
+    await responderNoGrupo(msg, M.mensagemControleGrupo(resultado, null));
+    registro.anotar('OK', resultado, 'Conferido (envio ao cliente desligado)');
+    log(`✅ Pedido de ${resultado.cliente} conferido (envio ao cliente desligado)`);
+    return;
+  }
+
   let busca;
   try {
     busca = await resolverDestino(client, resultado.cliente, pedido.destino, config.prefixoPreferido ?? '55');
